@@ -53,7 +53,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final AuthService service;
   final TokenStorage tokenStorage;
   final Ref ref;
-  bool _isExpiringToken = false;
+ 
 
   AuthNotifier(this.service, this.tokenStorage, this.ref)
     : super(const AuthState()) {
@@ -88,15 +88,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
     );
 
     try {
-      final user = await service.login(username: username, password: password);
+      
+  final user = await service.login(username: username, password: password);
 
       final newToken = await tokenStorage.getToken();
 
       if (newToken == null || newToken.trim().isEmpty) {
         throw Exception('لم يتم حفظ التوكن الجديد');
       }
-
-      print('[LOGIN SUCCESS] newTokenHash: ${newToken.hashCode}');
+      
 
       state = AuthState(
         isLoading: false,
@@ -128,14 +128,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
  
       
     } catch (e) {
-      state = AuthState(
-        isLoading: false,
-        user: null,
-        error: e.toString(),
-        successLogin: false,
-        initialized: true,
-        tokenExpired: false,
-      );
+       state = AuthState(
+    isLoading: false,
+    user: null,
+    error: e,
+    successLogin: false,
+    initialized: true,
+    tokenExpired: false,
+  );
     }
   }
 

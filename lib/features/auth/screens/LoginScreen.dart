@@ -79,34 +79,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
     });
 
- ref.listenManual<AuthState>(authProvider, (prev, next) {
-  if (next.tokenExpired &&
-      next.user == null &&
-      !_handledExpired) {
-    _showSessionExpiredAlert();
-  }
+    ref.listenManual<AuthState>(authProvider, (prev, next) {
+      if (next.tokenExpired && next.user == null && !_handledExpired) {
+        _showSessionExpiredAlert();
+      }
 
-  if (next.error != null && next.error != prev?.error) {
-    Future.microtask(() {
-      if (!mounted) return;
+      if (next.error != null && next.error != prev?.error) {
+        Future.microtask(() {
+          if (!mounted) return;
 
-      final message = next.error!
-          .toString()
-          .replaceFirst("Exception: ", "");
+          final errorInfo = parseErrorInfo(next.error);
 
-      AppPopupAlert.show(
-        context,
-        message: message.contains(
-                "Provided username-password combination is invalid.")
-            ? "اسم المستخدم أو كلمة المرور غير صحيحة"
-            : message,
-        isError: true,
-      );
+          final isInvalidCredentials = errorInfo.technicalDetails.contains(
+            "Provided username-password combination is invalid.",
+          );
+
+          AppPopupAlert.show(
+            context,
+            message: isInvalidCredentials
+                ? "اسم المستخدم أو كلمة المرور غير صحيحة"
+                : errorInfo.userMessage,
+            technicalDetails: errorInfo.technicalDetails,
+            isError: true,
+          );
+        });
+      }
     });
-  }
-});
-
-  
   }
 
   // String _buildHtml() {
@@ -691,11 +689,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               rememberMe: rememberMe,
                             );
                       } catch (e) {
-                        final message = parseError(e);
+                        final errorInfo = parseErrorInfo(e);
+
                         WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!mounted) return;
+
                           AppPopupAlert.show(
                             context,
-                            message: message,
+                            message: errorInfo.userMessage,
+                          technicalDetails: errorInfo.technicalDetails,
                             isError: true,
                           );
                         });

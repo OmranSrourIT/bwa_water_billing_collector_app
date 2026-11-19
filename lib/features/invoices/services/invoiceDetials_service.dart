@@ -16,21 +16,14 @@ class InvoiceDetailsService {
       );
 
       return InvoiceInformationModel.fromJson(response.data);
-    } on DioException catch (e) {
-      final data = e.response?.data;
-
-      if (data is Map<String, dynamic>) {
-        throw Exception(
-          data['message'] ??
-              data['Message'] ??
-              data['error'] ??
-              'حدث خطأ أثناء جلب تفاصيل الفاتورة',
-        );
-      }
-
-      throw Exception('حدث خطأ أثناء جلب تفاصيل الفاتورة');
-    } catch (e) {
-      throw Exception(e.toString());
+    } on DioException {
+      // نحافظ على الخطأ الأصلي:
+      // Timeout / SSL / 404 / 500 / Connection وغيرها
+      // حتى يعالجه parseErrorInfo ويعرض زر التفاصيل.
+      rethrow;
+    } catch (_) {
+      // أخطاء قراءة أو تحويل البيانات تبقى كما هي
+      rethrow;
     }
   }
 
@@ -38,19 +31,26 @@ class InvoiceDetailsService {
     try {
       final response = await dio.post(
         ApiConstants.updateNoticePrint,
-        data: {"InvoiceNo": invoiceNo},
+        data: {
+          "InvoiceNo": invoiceNo,
+        },
       );
 
       final data = response.data;
 
       if (data is Map && data['Invoice'] != null) {
         final invoice = data['Invoice'];
+
         return invoice['NoticePrintedDateTime'].toString();
       }
 
       return data.toString();
-    } catch (e) {
-      throw Exception(e.toString());
+    } on DioException {
+      // لا نستخدم throw Exception(e.toString())
+      // حتى لا نفقد تفاصيل DioException.
+      rethrow;
+    } catch (_) {
+      rethrow;
     }
   }
 }

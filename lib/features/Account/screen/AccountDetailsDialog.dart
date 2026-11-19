@@ -24,15 +24,25 @@ class AccountDetailsDialog extends ConsumerWidget {
             child: CircularProgressIndicator(),
           ),
         ),
-          error: (error, stack) {
-        final message = parseError(error);
+           error: (error, stack) {
+  final errorInfo = parseErrorInfo(error);
 
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          AppPopupAlert.show(context, message: message, isError: true);
-        });
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!context.mounted) return;
 
-        return const SizedBox();
-      },
+    AppPopupAlert.show(
+      context,
+      message: errorInfo.userMessage,
+      technicalDetails: errorInfo.isSystemError
+          ? errorInfo.technicalDetails
+          : null,
+      isError: true,
+    );
+  });
+
+  return const SizedBox();
+},
+
         data: (account) {
           return _buildDialog(context, account);
         },

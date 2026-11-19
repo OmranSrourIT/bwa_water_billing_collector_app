@@ -1,25 +1,19 @@
 import 'dart:ui';
-import 'package:bwa_water_billing_collector_app/core/Serivces/minesec_service.dart';
-import 'package:bwa_water_billing_collector_app/core/constants/api_constants.dart';
-
+import 'package:bwa_water_billing_collector_app/core/Serivces/minesec_service.dart'; 
 import 'package:bwa_water_billing_collector_app/features/Payment/model/pos_payment_models.dart';
-import 'package:bwa_water_billing_collector_app/features/Payment/providers/pos_payment_provider.dart';
-
+import 'package:bwa_water_billing_collector_app/features/Payment/providers/pos_payment_provider.dart'; 
 import 'package:bwa_water_billing_collector_app/core/widgets/app_alert.dart';
-import 'package:bwa_water_billing_collector_app/core/widgets/parseError.dart'
-    show parseError;
+import 'package:bwa_water_billing_collector_app/core/widgets/parseError.dart' show parseError;
 import 'package:bwa_water_billing_collector_app/features/Payment/debuggeingPayment/screen/payment_debug_screen.dart';
 import 'package:bwa_water_billing_collector_app/features/Payment/debuggeingPayment/service/payment_debug_service.dart';
 import 'package:bwa_water_billing_collector_app/features/Payment/model/payment_request_model.dart';
-import 'package:bwa_water_billing_collector_app/features/Payment/providers/paymentProvider.dart';
-
+import 'package:bwa_water_billing_collector_app/features/Payment/providers/paymentProvider.dart'; 
 import 'package:bwa_water_billing_collector_app/features/invoices/providers/invoiceDetails_provider.dart';
-import 'package:bwa_water_billing_collector_app/features/invoices/providers/invoice_provider.dart';
-
+import 'package:bwa_water_billing_collector_app/features/invoices/providers/invoice_provider.dart'; 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-
+import 'dart:ui' as ui;
 enum PaymentTestScenario {
   realPayment,
   success,
@@ -35,7 +29,18 @@ class PaymentDialog extends ConsumerStatefulWidget {
   final String paymentReference;
   final double amount;
   final String batchId;
-  final void Function( bool success,Map<String, dynamic> data,String invoiceStatus,)?onPaymentFinished;
+
+  final String subscriberName;
+  final String accountNumber; 
+  final String? meterNumber;
+  final String? subscriptionType;
+
+  final void Function(
+    bool success,
+    Map<String, dynamic> data,
+    String invoiceStatus,
+  )?
+  onPaymentFinished;
 
   const PaymentDialog({
     super.key,
@@ -43,7 +48,12 @@ class PaymentDialog extends ConsumerStatefulWidget {
     required this.paymentReference,
     required this.amount,
     required this.batchId,
-      this.onPaymentFinished,
+    required this.subscriberName,
+    required this.accountNumber,
+  
+    this.meterNumber,
+    this.subscriptionType,
+    this.onPaymentFinished,
   });
 
   @override
@@ -58,17 +68,10 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
   double? currentReading;
   bool isLoadingInvoice = false;
   bool _paymentResultHandled = false;
+  String? meterNumber;
 
-  PaymentTestScenario _selectedTestScenario = PaymentTestScenario.realPayment;
-
-  bool get _isTestEnvironment {
-    return ApiConstants.environment == "TEST";
-  }
-
-  bool get _isGTAGEEnvironment {
-    return ApiConstants.environment == "STAGE";
-  }
-
+ 
+ 
   @override
   void initState() {
     super.initState();
@@ -89,6 +92,7 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
       setState(() {
         previousReading = invoiceDetails.previousReading;
         currentReading = invoiceDetails.currentReading;
+        meterNumber = invoiceDetails.waterMeterSerialNo ?? '';
         isLoadingInvoice = false;
       });
     } catch (e) {
@@ -143,7 +147,6 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
       return;
     }
 
- 
     try {
       final paymentResponse = await ref.read(
         paymentProvider(
@@ -187,7 +190,6 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
               : "تعذر حفظ عملية الدفع",
         );
       }
- 
 
       if (!mounted) {
         return;
@@ -209,19 +211,12 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
       Navigator.of(context).pop();
 
       // فتح PaymentResultDialog مباشرة
-      onPaymentFinished?.call(true, resultData, "COL"); 
+      onPaymentFinished?.call(true, resultData, "COL");
       // _releaseInvoiceSafely();
     } catch (e, stack) {
       debugPrint("[PAYMENT SAVE ERROR] $e");
-      debugPrint("$stack");
-
-      // حصل نجاح من جهاز POS، لكن حفظ العملية لم يتأكد.
-      // لذلك نسأل الـbackend عن الحالة قبل عرض النتيجة النهائية.
-      final statusResponse = await _checkUnknownPayment();
-
-      // // حسب التدفق المطلوب، نعكس الحجز في جميع الحالات.
-      // await _releaseInvoiceSafely();
-
+      debugPrint("$stack"); 
+      final statusResponse = await _checkUnknownPayment(); 
       if (!mounted) {
         return;
       }
@@ -246,9 +241,6 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
       final message = statusResponse.arMessage;
 
       AppPopupAlert.show(context, message: message, isError: !isPaid);
-
-      _paymentResultHandled = false;
-
       // السماح بإعادة المحاولة إذا لم نستطع تثبيت النتيجة.
       _paymentResultHandled = false;
     }
@@ -287,121 +279,7 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
     }
   }
 
-  Map<String, dynamic> _buildTestPaymentData() {
-    final now = DateTime.now().toIso8601String();
-
-    return {
-      "tranId": "TEST-TRAN-ID",
-      "trace": "TEST-TRACE",
-      "rrn": "TEST-RRN",
-      "tranType": "SALE",
-      "tranStatus": "APPROVED",
-      "approvalCode": "TEST-APPROVAL",
-      "paymentMethod": "CARD",
-      "entryMode": "TEST",
-      "maskedAccount": "**** **** **** 1111",
-      "cvmPerformed": "TEST",
-      "acqMid": "TEST-MID",
-      "acqTid": "TEST-TID",
-      "posMessageId": "TEST-MESSAGE-ID",
-      "mchAddress": "TEST ADDRESS",
-      "mchName": "BWA TEST POS",
-      "totalAmount": widget.amount,
-      "createByName": "TEST USER",
-      "createdAt": now,
-      "updatedAt": now,
-    };
-  }
-
-  // Future<void> _runSelectedTestScenario() async {
-  //   switch (_selectedTestScenario) {
-  //     case PaymentTestScenario.success:
-  //       await _onPaymentResult("success", _buildTestPaymentData());
-  //       return;
-
-  //     case PaymentTestScenario.insufficientBalance:
-  //       await _onPaymentResult("insufficient_balance", {
-  //         "responseCode": "51",
-  //         "message": "Insufficient funds",
-  //         "AR_message": "الرصيد غير كافٍ",
-  //         "EN_message": "Insufficient balance",
-  //       });
-  //       return;
-
-  //     case PaymentTestScenario.expiredCard:
-  //       await _onPaymentResult("expired_card", {
-  //         "responseCode": "54",
-  //         "message": "Expired card",
-  //         "AR_message": "البطاقة منتهية الصلاحية",
-  //         "EN_message": "The card has expired",
-  //       });
-  //       return;
-
-  //     case PaymentTestScenario.cancelled:
-  //       await _onPaymentResult("cancelled", {
-  //         "responseCode": "CANCELLED",
-  //         "message": "Payment cancelled by user",
-  //         "AR_message": "تم إلغاء عملية الدفع",
-  //         "EN_message": "Payment was cancelled",
-  //       });
-  //       return;
-
-  //     case PaymentTestScenario.deviceError:
-  //       await _onPaymentResult("device_error", {
-  //         "responseCode": "DEVICE_ERROR",
-  //         "message": "POS device error",
-  //         "AR_message": "حدث خطأ في جهاز الدفع",
-  //         "EN_message": "Payment device error",
-  //       });
-  //       return;
-
-  //     case PaymentTestScenario.noResponse:
-  //       await _runNoResponseTest();
-  //       return;
-
-  //     case PaymentTestScenario.realPayment:
-  //       // هذا الخيار لا يدخل هنا؛ لأنه يعالج في _startReservedPayment.
-  //       return;
-  //   }
-  // }
-
-  // Future<void> _runNoResponseTest() async {
-  //   PaymentDebugService.addEvent(
-  //     title: "TEST: No payment response",
-  //     description: "Simulating network interruption / missing POS response",
-  //   );
-
-  //   final statusResponse = await _checkUnknownPayment();
-
-  //   await _releaseInvoiceSafely();
-
-  //   if (!mounted) {
-  //     return;
-  //   }
-
-  //   setState(() {
-  //     isProcessing = false;
-  //   });
-
-  //   if (statusResponse == null) {
-  //     AppPopupAlert.show(
-  //       context,
-  //       message: "تعذر الاتصال بخدمة التحقق من حالة الدفع.",
-  //       isError: true,
-  //     );
-
-  //     _paymentResultHandled = false;
-  //     return;
-  //   }
-
-  //   final isPaid = statusResponse.isPaid;
-
-  //   final message = statusResponse.arMessage;
-
-  //   AppPopupAlert.show(context, message: message, isError: !isPaid);
-
-  //   _paymentResultHandled = false;
-  // }
+  
 
   Future<void> _startReservedPayment() async {
     if (isProcessing || _paymentResultHandled) {
@@ -488,7 +366,6 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
           return;
         }
 
-     
         if (!statusResponse.isPaid) {
           PaymentDebugService.addEvent(
             title: 'Previous POS payment rejected',
@@ -532,12 +409,7 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
             'Reference: $referenceId',
       );
 
-      // if ((_isTestEnvironment || _isGTAGEEnvironment) &&
-      //     _selectedTestScenario != PaymentTestScenario.realPayment) {
-      //   await _runSelectedTestScenario();
-      //   return;
-      // }
-
+  
       PaymentDebugService.start(
         request: {
           'invoiceNumber': widget.Invoicenumber,
@@ -580,78 +452,7 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
         "${date.month.toString().padLeft(2, '0')}/"
         "${date.year}";
   }
-
-  // Widget _buildTestScenarioSelector() {
-  //   if (!_isTestEnvironment || !_isGTAGEEnvironment) {
-  //     return const SizedBox.shrink();
-  //   }
-
-  //   return Column(
-  //     crossAxisAlignment: CrossAxisAlignment.start,
-  //     children: [
-  //       const Text(
-  //         "وضع الاختبار - TEST فقط",
-  //         style: TextStyle(
-  //           color: Colors.red,
-  //           fontSize: 15,
-  //           fontWeight: FontWeight.bold,
-  //         ),
-  //       ),
-
-  //       const SizedBox(height: 8),
-
-  //       DropdownButtonFormField<PaymentTestScenario>(
-  //         value: _selectedTestScenario,
-  //         decoration: InputDecoration(
-  //           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-  //           prefixIcon: const Icon(Icons.science_outlined),
-  //         ),
-  //         items: const [
-  //           DropdownMenuItem(
-  //             value: PaymentTestScenario.realPayment,
-  //             child: Text("الدفع الحقيقي"),
-  //           ),
-  //           DropdownMenuItem(
-  //             value: PaymentTestScenario.success,
-  //             child: Text("نجاح الدفع"),
-  //           ),
-  //           DropdownMenuItem(
-  //             value: PaymentTestScenario.insufficientBalance,
-  //             child: Text("لا يوجد رصيد كافٍ"),
-  //           ),
-  //           DropdownMenuItem(
-  //             value: PaymentTestScenario.expiredCard,
-  //             child: Text("البطاقة منتهية"),
-  //           ),
-  //           DropdownMenuItem(
-  //             value: PaymentTestScenario.cancelled,
-  //             child: Text("إلغاء العملية"),
-  //           ),
-  //           DropdownMenuItem(
-  //             value: PaymentTestScenario.noResponse,
-  //             child: Text("انقطاع / لا يوجد Response"),
-  //           ),
-  //           DropdownMenuItem(
-  //             value: PaymentTestScenario.deviceError,
-  //             child: Text("خطأ من جهاز الدفع"),
-  //           ),
-  //         ],
-  //         onChanged: isProcessing
-  //             ? null
-  //             : (value) {
-  //                 if (value == null) return;
-
-  //                 setState(() {
-  //                   _selectedTestScenario = value;
-  //                 });
-  //               },
-  //       ),
-
-  //       const SizedBox(height: 12),
-  //     ],
-  //   );
-  // }
-
+   
   @override
   Widget build(BuildContext context) {
     return Dialog(
@@ -676,7 +477,7 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                 children: [
                   // ================= HEADER =================
                   Container(
-                    height: 62,
+                    height: 56,
                     decoration: const BoxDecoration(
                       gradient: LinearGradient(
                         colors: [Color(0xff2F318B), Color(0xff27A9E1)],
@@ -721,100 +522,274 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                   ),
 
                   // ================= BODY (FIXED LAYOUT) =================
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          isLoadingInvoice
-                              ? const Center(child: CircularProgressIndicator())
-                              : Row(
-                                  children: [
-                                    Expanded(
-                                      child: _InfoCard(
-                                        title: "رقم الدفع المرجعي",
-                                        value: widget.paymentReference,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: _InfoCard(
-                                        title: "تاريخ الدفع",
-                                        value: formatDate(paymentDate),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-
-                          const SizedBox(height: 16),
-
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Colors.green.shade700,
-                                  Colors.green.shade500,
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Column(
-                              children: [
-                                const Text(
-                                  "المبلغ المطلوب دفعه",
-                                  style: TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  NumberFormat(
-                                    '#,##0.000',
-                                  ).format(widget.amount),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 34,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Colors.blue.withOpacity(.08),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(Icons.info_outline, color: Colors.blue),
-                                SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    " يرجى التاكد من مبلغ الفاتورة قبل تأكيد عملية الدفع",
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // _buildTestScenarioSelector(),
-                          const SizedBox(height: 8),
-                        ],
-                      ),
+ // ================= BODY =================
+Flexible(
+  child: SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // عنوان التفاصيل
+        Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: const Color(0xffEEF1FF),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: const Icon(
+                Icons.receipt_long_rounded,
+                color: Color(0xff353A91),
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "تفاصيل الفاتورة",
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xff202124),
                     ),
                   ),
+                  
+                ],
+              ),
+            ),
+          ],
+        ),
 
+        const SizedBox(height: 14),
+
+        // بيانات الفاتورة
+        isLoadingInvoice
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(28),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: Color(0xff353A91),
+                  ),
+                ),
+              )
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final cardWidth = (constraints.maxWidth - 10) / 2;
+                  final meterValue = meterNumber?.trim() ?? '';
+
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      SizedBox(
+                        width: cardWidth,
+                        child: _InfoCard(
+                          title: "اسم المشترك",
+                          value: widget.subscriberName,
+                          icon: Icons.person_outline_rounded,
+                        ),
+                      ),
+                      SizedBox(
+                        width: cardWidth,
+                        child: _InfoCard(
+                          title: "رقم الحساب",
+                          value: widget.accountNumber,
+                          icon: Icons.account_box_outlined,
+                        ),
+                      ),
+                      SizedBox(
+                        width: cardWidth,
+                        child: _InfoCard(
+                          title: "رقم الفاتورة",
+                          value: widget.Invoicenumber,
+                          icon: Icons.receipt_outlined,
+                        ),
+                      ),
+                      SizedBox(
+                        width: cardWidth,
+                        child: _InfoCard(
+                          title: "نوع التحصيل",
+                          value: widget.subscriptionType!,
+                          icon: Icons.category_outlined,
+                        ),
+                      ),
+                      if (meterValue.isNotEmpty)
+                        SizedBox(
+                          width: cardWidth,
+                          child: _InfoCard(
+                            title: "رقم المقياس",
+                            value: meterValue,
+                            icon: Icons.speed_outlined,
+                            highlighted: true,
+                          ),
+                        ),
+                      SizedBox(
+                        width: cardWidth,
+                        child: _InfoCard(
+                        title: "رقم الدفع المرجعي",   
+                          value: widget.paymentReference,
+                          icon: Icons.tag_rounded,
+                        ),
+                      ),
+                      SizedBox(
+                        width: cardWidth,
+                        child: _InfoCard(
+                          title: "تاريخ الدفع",
+                          value: formatDate(paymentDate),
+                          icon: Icons.calendar_today_outlined,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+
+        const SizedBox(height: 16),
+
+        // بطاقة المبلغ
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 16,
+          ),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [
+                Color(0xff128653),
+                Color(0xff0B7047),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xff0B7047).withOpacity(.18),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+         child: Row(
+  children: [
+    Container(
+      width: 42,
+      height: 42,
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(.14),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: const Icon(
+        Icons.payments_outlined,
+        color: Colors.white,
+        size: 22,
+      ),
+    ),
+
+    const SizedBox(width: 12),
+
+    Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(
+            "المبلغ المطلوب",
+            style: TextStyle(
+              color: Colors.white.withOpacity(.90),
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+
+          const SizedBox(height: 5),
+
+          Directionality(
+            textDirection: ui.TextDirection.rtl,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  NumberFormat('#,##0.000').format(widget.amount),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+
+                const SizedBox(width: 7),
+
+                const Text(
+                  "د.ع", 
+                  style: TextStyle( 
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  ],
+),
+
+        ),
+
+        const SizedBox(height: 12),
+
+        // ملاحظة الدفع
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 11,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.amberAccent.withOpacity(.2),
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: const Color(0xffE6EAF0),
+            ),
+          ),
+          child: const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline_rounded,
+                color: Color(0xff687386),
+                size: 18,
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  "يرجى التأكد من بيانات المشترك والمبلغ قبل تأكيد عملية الدفع.",
+                  style: TextStyle(
+                  
+                    color: Color(0xff687386),
+                    fontSize: 15,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  ),
+),
                   // ================= FOOTER =================
                   Container(
                     padding: const EdgeInsets.all(16),
@@ -833,7 +808,7 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                             child: const Text("إلغاء"),
                             style: ElevatedButton.styleFrom(
                               foregroundColor: Colors.black,
-                              minimumSize: const Size.fromHeight(52),
+                              minimumSize: const Size.fromHeight(46),
                             ),
                           ),
                         ),
@@ -849,13 +824,15 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xff0F9D58),
                               foregroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(52),
+                              minimumSize: const Size.fromHeight(46),
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
+                
+                
                 ],
               ),
             ),
@@ -866,28 +843,88 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
   }
 }
 
-class _InfoCard extends StatelessWidget {
+ class _InfoCard extends StatelessWidget {
   final String title;
   final String value;
+  final IconData icon;
+  final bool highlighted;
 
-  const _InfoCard({required this.title, required this.value});
+  const _InfoCard({
+    required this.title,
+    required this.value,
+    required this.icon,
+    this.highlighted = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final cleanValue = value.trim();
+
     return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.grey.shade300),
+      constraints: const BoxConstraints(minHeight: 72),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 11,
+        vertical: 10,
       ),
-      child: Column(
+      decoration: BoxDecoration(
+        color: highlighted
+            ? const Color(0xffF1FBF6)
+            : const Color(0xffFFFFFF),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(
+          color: highlighted
+              ? const Color(0xffA9DCC1)
+              : const Color(0xffE7EAF0),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(.025),
+            blurRadius: 5,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(title, style: TextStyle(color: Colors.grey.shade700)),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          Icon(
+            icon,
+            size: 17,
+            color: highlighted
+                ? const Color(0xff168B55)
+                : const Color(0xff737B8C),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xff8A909B),
+                    fontSize: 17,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  cleanValue.isEmpty ? "-" : cleanValue,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: highlighted
+                        ? const Color(0xff126B42)
+                        : const Color(0xff252A32),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

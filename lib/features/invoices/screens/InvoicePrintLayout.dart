@@ -64,7 +64,7 @@ class _InvoicePrintLayout extends ConsumerState<InvoicePrintLayout> {
     color: Colors.black,
   );
 
-   TextStyle get valueStyleDUE => const TextStyle(
+  TextStyle get valueStyleDUE => const TextStyle(
     fontFamily: "Cairo",
     fontWeight: FontWeight.bold,
     fontSize: 27,
@@ -316,8 +316,20 @@ class _InvoicePrintLayout extends ConsumerState<InvoicePrintLayout> {
           ),
           child: Column(
             children: [
-              _rowItem("نوع الاشتراك :", widget.invoice.invoiceTypeName),
+              _rowItem(
+                "نوع الاشتراك :",
+                widget.invoice.invoiceTypeName +
+                    ((getLookupCodeValue(
+                    widget.invoice,
+                    "CollectionType",
+                    context,
+                  ) ==
+                  "EST")
+                        ? ""
+                        : " (${widget.invoice.waterMeterSerialNo})"),
+              ),
               const Divider(height: 1, thickness: 1.5, color: Colors.black),
+
               if (getLookupCodeValue(
                     widget.invoice,
                     "CollectionType",
@@ -386,14 +398,14 @@ class _InvoicePrintLayout extends ConsumerState<InvoicePrintLayout> {
                 "${money(widget.invoice.totalDebt ?? 0)} د.ع",
                 isTotal: true,
               ),
-                const Divider(height: 1, thickness: 1.5, color: Colors.black),  
+              const Divider(height: 1, thickness: 1.5, color: Colors.black),
               _rowItemDUE(
-                 "المبلغ المستحق للتسديد :",
+                "المبلغ المستحق للتسديد :",
                 "${money(widget.invoice.totalDueAmount ?? 0)} د.ع",
                 isTotal: true,
               ),
-              const Divider(height: 1, thickness: 1.5, color: Colors.black),  
-                _rowItem("حالة الفاتورة :", widget.status, isTotal: true),
+              const Divider(height: 1, thickness: 1.5, color: Colors.black),
+              _rowItem("حالة الفاتورة :", widget.status, isTotal: true),
             ],
           ),
         ),
@@ -488,10 +500,11 @@ class _InvoicePrintLayout extends ConsumerState<InvoicePrintLayout> {
                 ],
               ),
               child: QrImageView(
-                data: ApiConstants.baseUrlQR +
+                data:
+                    ApiConstants.baseUrlQR +
                     ApiConstants.verofNumberPrintNotice(
-                  widget.invoice.payment!.paymentRefNo.toString(),
-                ),
+                      widget.invoice.payment!.paymentRefNo.toString(),
+                    ),
                 size: 180,
                 backgroundColor: Colors.white,
               ),
@@ -549,7 +562,6 @@ class _InvoicePrintLayout extends ConsumerState<InvoicePrintLayout> {
       ),
     );
   }
-
 
   Widget _rowItemDUE(String label, String value, {bool isTotal = false}) {
     return Padding(

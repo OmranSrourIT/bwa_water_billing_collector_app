@@ -13,42 +13,54 @@ class AuthApiService implements AuthService {
   AuthApiService(this.dio, this.tokenStorage);
 
   @override
-  Future<AuthUser> login({
-    required String username,
-    required String password,
-  }) async {
-    try {
-      final response = await dio.get(
-        ApiConstants.authToken,
-        options: Options(
-          responseType: ResponseType.plain,
-          extra: {"skipAuth": true},
-          headers: {
-            "accept": "application/json",
-            "Authorization":
-                "Basic ${_basicAuth(username.toLowerCase(), password)}",
-          },
-        ),
-      );
+Future<AuthUser> login({
+  required String username,
+  required String password,
+}) async {
+  try {
+    final response = await dio.get(
+      ApiConstants.authToken,
+      options: Options(
+        responseType: ResponseType.plain,
+        extra: {"skipAuth": true},
+        headers: {
+          "accept": "application/json",
+          "Authorization":
+              "Basic ${_basicAuth(username.toLowerCase(), password)}",
+        },
+      ),
+    );
 
-      final data = _parseResponse(response.data);
+    final data = _parseResponse(response.data);
 
-      final token = data["Token"];
+    final token = data["Token"];
 
-      if (token == null || token.toString().isEmpty) {
-        throw Exception("Token not found in response");
-      }
-
-      // 🔥 خزّن التوكن
-      await tokenStorage.saveToken(token);
-
-      return AuthUser(token: token);
-    } on DioException catch (e) {
-      throw Exception(handleDioError(e));
-    } catch (e) {
-      throw Exception(e.toString());
+    if (token == null || token.toString().isEmpty) {
+      throw Exception("Token not found in response");
     }
+
+    await tokenStorage.saveToken(token);
+
+    return AuthUser(token: token);
+  } on DioException catch (e) {
+  final statusCode = e.response?.statusCode;
+
+  const validationStatusCodes = [400, 401, 403, 422];
+
+  if (statusCode != null &&
+      validationStatusCodes.contains(statusCode)) {
+    // تبقى رسالة الـ API الحالية كما هي
+    throw Exception(handleDioError(e));
   }
+
+  // أخطاء الاتصال، SSL، 404، 500، 502، 522...
+  // نحافظ على الخطأ الأصلي مع كل تفاصيله
+  rethrow;
+} catch (e) {
+  rethrow;
+}
+
+}
 
   @override
   Future<void> logout() async {

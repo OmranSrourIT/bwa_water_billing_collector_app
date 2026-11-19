@@ -76,14 +76,7 @@ class InvoiceDetailsLocalService {
 
       "is_sent_to_pos": item.payment?.isSentToPos == true ? 1 : 0,
 
-      "pos_id": item.payment?.posId,
-
-      "payment_amount": item.payment?.amount,
-
-      "is_sent_to_pos": item.payment?.isSentToPos == true ? 1 : 0,
-
-      "pos_id": item.payment?.posId,
-
+      "pos_id": item.payment?.posId,  
       "invoice_details_json": jsonEncode(
         item.invoiceDetails
             .map(

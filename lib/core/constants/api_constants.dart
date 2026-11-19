@@ -1,12 +1,13 @@
 class ApiConstants {
-  static const String baseUrl = "http://149.200.251.200:9090/rest";
-  static const String baseUrlQR = "http://149.200.251.200:9090";
+  static const String baseUrl = "https://bwa.asimti.iq/rest";
+  static const String baseUrlQR = "https://bwa.asimti.iq";
 
 
-// URL Api
+   // URL Api
   //ProdIraq   ===> https://bwa.asimti.iq
   //Stage Iraq ===> https://stgbwa.asimti.iq
-  //Dev Amman ===> https://bwa.infinite-tek.com:8443
+  //Dev 2 ===> http://172.16.3.79:8080
+  //Test 2 ===> http://172.16.3.79:9090
   //Test Amman ===> http://149.200.251.200:9090
 
 
@@ -20,11 +21,11 @@ class ApiConstants {
       return "PROD";
     }
 
-    if (baseUrl.contains("bwa.infinite-tek.com")) {
+    if (baseUrl.contains("bwa.infinite-tek.com") || baseUrl.contains("http://172.16.3.79:8080")) {
       return "DEV";
     }
 
-    if (baseUrl.contains("149.200.251.200")) {
+    if (baseUrl.contains("149.200.251.200") || baseUrl.contains("https://bwaqa.ppluspro.com")) {
       return "TEST";
     }
 

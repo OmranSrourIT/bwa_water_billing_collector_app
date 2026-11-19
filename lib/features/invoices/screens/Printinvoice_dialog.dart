@@ -24,16 +24,12 @@ import 'dart:ui' as ui;
 
 class PrintInvoiceDialog extends ConsumerStatefulWidget {
   final String invoiceNumber;
-  final String batchId;
-
-  final String Function(InvoiceInformationModel invoice, BuildContext context)
-  getInvoiceStatusCode;
+  final String batchId; 
 
   const PrintInvoiceDialog({
     super.key,
     required this.invoiceNumber,
-    required this.batchId,
-    required this.getInvoiceStatusCode,
+    required this.batchId, 
   });
 
   @override
@@ -252,12 +248,7 @@ class _PrintInvoiceDialogState extends ConsumerState<PrintInvoiceDialog> {
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
               onPressed: () async {
-                setState(() => isPrinting = true);
-                final statusNew = widget.getInvoiceStatusCode(
-                  infoDetials,
-                  context,
-                );
-
+                setState(() => isPrinting = true); 
                 try {
                   final invoices = await ref.refresh(
                     invoicesProvider(widget.batchId).future,
@@ -302,7 +293,7 @@ class _PrintInvoiceDialogState extends ConsumerState<PrintInvoiceDialog> {
                         child: InvoicePrintLayout(
                           invoice: infoDetials,
                           phone: phone,
-                          status: statusNew,
+                          status: "محصلة",
                         ),
                       ),
                     ),
@@ -839,7 +830,7 @@ class _PrintInvoiceDialogState extends ConsumerState<PrintInvoiceDialog> {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              widget.getInvoiceStatusCode(invoice, context),
+             "محصلة ",
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
             ),
           ),

@@ -177,14 +177,19 @@ class _UnreachableDialogState extends ConsumerState<UnreachableDialog> {
                                 ),
 
                                 error: (error, stack) {
-                                  final message = parseError(error);
+                                  final errorInfo = parseErrorInfo(error);
 
                                   WidgetsBinding.instance.addPostFrameCallback((
                                     _,
                                   ) {
+                                    if (!context.mounted) return;
+
                                     AppPopupAlert.show(
                                       context,
-                                      message: message,
+                                      message: errorInfo.userMessage,
+                                      technicalDetails: errorInfo.isSystemError
+                                          ? errorInfo.technicalDetails
+                                          : null,
                                       isError: true,
                                     );
                                   });
@@ -198,21 +203,23 @@ class _UnreachableDialogState extends ConsumerState<UnreachableDialog> {
                                       child: CircularProgressIndicator(),
                                     ),
                                     error: (error, stack) {
-                                      final message = parseError(error);
+                                      final errorInfo = parseErrorInfo(error);
 
                                       WidgetsBinding.instance
                                           .addPostFrameCallback((_) {
-                                            if (context.mounted) {
-                                              Navigator.of(
-                                                context,
-                                              ).pop(); // إغلاق الـ Dialog الحالي
+                                            if (!context.mounted) return;
 
-                                              AppPopupAlert.show(
-                                                context,
-                                                message: message,
-                                                isError: true,
-                                              );
-                                            }
+                                            Navigator.of(context).pop();
+
+                                            AppPopupAlert.show(
+                                              context,
+                                              message: errorInfo.userMessage,
+                                              technicalDetails:
+                                                  errorInfo.isSystemError
+                                                  ? errorInfo.technicalDetails
+                                                  : null,
+                                              isError: true,
+                                            );
                                           });
 
                                       return const SizedBox.shrink();
@@ -237,6 +244,7 @@ class _UnreachableDialogState extends ConsumerState<UnreachableDialog> {
                                                 item.code == "MST" ||
                                                 item.code == "RPE" ||
                                                 item.code == "ACR" ||
+                                                item.code == "MNT" ||
                                                 item.code == "OTH";
 
                                           case "RDY":
@@ -245,6 +253,23 @@ class _UnreachableDialogState extends ConsumerState<UnreachableDialog> {
                                                 item.code == "INS" ||
                                                 item.code == "ACR" ||
                                                 item.code == "CNP";
+
+                                          case "UNC":
+                                            return item.code == "CNA" ||
+                                                item.code == "CNP" ||
+                                                item.code == "INS" ||
+                                                item.code == "ACR" ||
+                                                item.code == "OTH";
+
+                                          case "UEX":
+                                            return item.code == "CNA" ||
+                                                item.code == "NTM" ||
+                                                item.code == "DAM" ||
+                                                item.code == "MST" ||
+                                                item.code == "RPE" ||
+                                                item.code == "ACR" ||
+                                                item.code == "MNT" ||
+                                                item.code == "OTH";
 
                                           default:
                                             return true;
@@ -680,11 +705,17 @@ class _UnreachableDialogState extends ConsumerState<UnreachableDialog> {
                                             },
                                           );
                                         } catch (e) {
-                                          final message = parseError(e);
+                                          final errorInfo = parseErrorInfo(e);
+
+                                          if (!mounted) return;
 
                                           AppPopupAlert.show(
                                             context,
-                                            message: message,
+                                            message: errorInfo.userMessage,
+                                            technicalDetails:
+                                                errorInfo.isSystemError
+                                                ? errorInfo.technicalDetails
+                                                : null,
                                             isError: true,
                                           );
                                         } finally {

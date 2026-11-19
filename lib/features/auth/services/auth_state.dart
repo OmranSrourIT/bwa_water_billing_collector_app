@@ -3,10 +3,10 @@ import 'package:bwa_water_billing_collector_app/features/auth/models/auth_model.
 class AuthState {
   final bool isLoading;
   final AuthUser? user;
-  final String? error;
+  final Object? error;
   final bool successLogin;
   final bool initialized;
-    final bool tokenExpired; // 👈 جديد
+  final bool tokenExpired;
 
   const AuthState({
     this.isLoading = false,
@@ -14,13 +14,13 @@ class AuthState {
     this.error,
     this.successLogin = false,
     this.initialized = false,
-        this.tokenExpired = false,
+    this.tokenExpired = false,
   });
 
   AuthState copyWith({
     bool? isLoading,
     AuthUser? user,
-    String? error,
+    Object? error,
     bool? successLogin,
     bool? initialized,
     bool clearUser = false,

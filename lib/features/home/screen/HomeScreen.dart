@@ -22,7 +22,6 @@ import 'package:bwa_water_billing_collector_app/features/auth/providers/auth_pro
 import 'package:bwa_water_billing_collector_app/features/batch/models/batch_model.dart';
 import 'package:bwa_water_billing_collector_app/features/batch/providers/batch_provider.dart';
 import 'package:bwa_water_billing_collector_app/features/invoices/models/InvoiceSummary.dart';
-import 'package:bwa_water_billing_collector_app/features/invoices/models/invoiceDetails_model.dart';
 import 'package:bwa_water_billing_collector_app/features/invoices/models/invoice_model.dart';
 import 'package:bwa_water_billing_collector_app/features/invoices/providers/invoiceDetails_provider.dart';
 import 'package:bwa_water_billing_collector_app/features/invoices/providers/invoice_provider.dart';
@@ -62,7 +61,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Timer? _searchDebounce;
   final ScrollController _scrollController = ScrollController();
   bool _showScrollToTopButton = false;
-  final Map<String, String> _executionReasonsByInvoice = {};
+ 
 
   void _handleScroll() {
     final shouldShow =
@@ -138,22 +137,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
   }
 
-  void _addCollectedInvoiceStatus(List<LookupModelParent> invoiceStatuses) {
-    final collectedStatus = invoiceStatuses
-        .where((status) => status.code == 'COL')
-        .map((status) => status.code)
-        .toSet();
-
-    if (!mounted || collectedStatus.isEmpty) return;
-
-    setState(() {
-      selectedInvoiceStatuses = {
-        ...selectedInvoiceStatuses,
-        ...collectedStatus,
-      };
-    });
-  }
-
+ 
   Future<void> _endBatch(BatchModel batch) async {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
@@ -192,12 +176,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     } catch (e) {
       if (!mounted) return;
 
-      final message = parseError(e);
+      final errorInfo = parseErrorInfo(e);
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
 
-        AppPopupAlert.show(context, message: message, isError: true);
+        AppPopupAlert.show(
+          context,
+          message: errorInfo.userMessage,
+          technicalDetails: errorInfo.isSystemError
+              ? errorInfo.technicalDetails
+              : null,
+          isError: true,
+        );
       });
     } finally {
       if (!mounted) return;
@@ -1532,7 +1523,7 @@ class _SearchSection extends StatefulWidget {
   final Function(String) onAddressSearchChanged;
 
   const _SearchSection({
-    super.key,
+     
     required this.collectionTypes,
     required this.selectedCollectionType,
     required this.onCollectionChanged,
@@ -2229,9 +2220,14 @@ class _InvoiceCardState extends ConsumerState<_InvoiceCard> {
 
       Navigator.of(context).pop();
 
+      final errorInfo = parseErrorInfo(e);
+
       AppPopupAlert.show(
         context,
-        message: parseError(e).toString().replaceFirst('Exception: ', ''),
+        message: errorInfo.userMessage,
+        technicalDetails: errorInfo.isSystemError
+            ? errorInfo.technicalDetails
+            : null,
         isError: true,
       );
     }
@@ -2259,20 +2255,22 @@ class _InvoiceCardState extends ConsumerState<_InvoiceCard> {
         context: dialogContext,
         useRootNavigator: true,
         barrierDismissible: false,
-        builder: (_) => PrintInvoiceDialog(
-          invoiceNumber: invoiceNo,
-          batchId: batchId,
-          getInvoiceStatusCode: getInvoiceStatusForPrint,
-        ),
+        builder: (_) =>
+            PrintInvoiceDialog(invoiceNumber: invoiceNo, batchId: batchId),
       );
     } catch (e) {
       _hidePaymentTransitionLoading();
 
       if (!mounted) return;
 
+      final errorInfo = parseErrorInfo(e);
+
       AppPopupAlert.show(
         context,
-        message: parseError(e).toString().replaceFirst('Exception: ', ''),
+        message: errorInfo.userMessage,
+        technicalDetails: errorInfo.isSystemError
+            ? errorInfo.technicalDetails
+            : null,
         isError: true,
       );
     } finally {
@@ -2292,23 +2290,27 @@ class _InvoiceCardState extends ConsumerState<_InvoiceCard> {
     return isArabic ? status.arDesc : status.enDesc;
   }
 
-  String getInvoiceStatusForPrint(
-    InvoiceInformationModel invoice,
-    BuildContext context,
-  ) {
-    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+  // String getInvoiceStatusForPrint(
+  //   InvoiceInformationModel invoice,
+  //   BuildContext context,
+  // ) {
+  //   // final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
-    final status = invoice.lookup.firstWhere(
-      (e) => e.lookupType == "InvoiceStatus",
-      orElse: () => invoice.lookup.first,
-    );
+  //   // final status = invoice.lookup.firstWhere(
+  //   //   (e) => e.lookupType == "InvoiceStatus",
+  //   //   orElse: () => invoice.lookup.first,
+  //   // );
 
-    return isArabic ? status.externalArDesc : status.externalEnDesc;
-  }
+  //   // debugPrint("getInvoiceStatusForPrint: ${status.code} - ${status.externalArDesc} - ${status.externalEnDesc}");
+
+  //   // return isArabic ? status.externalArDesc : status.externalEnDesc;
+
+  //   return "محصلة";
+  // }
 
   Color getInvoiceStatusColor(InvoiceModel invoice, BuildContext context) {
     final status = invoice.lookup.firstWhere(
-      (e) => e.lookupType == "InvoicSetatus",
+      (e) => e.lookupType == "InvoiceStatus",
       orElse: () => invoice.lookup.first,
     );
 
@@ -2408,7 +2410,7 @@ class _InvoiceCardState extends ConsumerState<_InvoiceCard> {
 
   @override
   Widget build(BuildContext context) {
-    final isTablet = Responsive.isTablet(context);
+ 
     final tr = AppLocalizations.of(context);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final isOnline = ref.watch(connectionProvider);
@@ -2821,11 +2823,13 @@ class _InvoiceCardState extends ConsumerState<_InvoiceCard> {
                             color: Colors.grey.shade500,
                             onBeforePressed: _selectCard,
                             onPressed: () {
-                              showDialog(
-                                context: context,
-                                builder: (_) => InvoiceDetailsDialog(
+                              _openInvoiceAction( 
+                                invoiceNo: widget.invoice.invoiceNo,
+                                dialogBuilder: (_) => InvoiceDetailsDialog(
                                   invoiceNumber: widget.invoice.invoiceNo,
+                                 
                                 ),
+ 
                               );
                             },
                           ),
@@ -2890,8 +2894,8 @@ class _InvoiceCardState extends ConsumerState<_InvoiceCard> {
                                 dialogBuilder: (context) => PrintInvoiceDialog(
                                   invoiceNumber: invoiceNo,
                                   batchId: batchId,
-                                  getInvoiceStatusCode:
-                                      getInvoiceStatusForPrint,
+                                  // getInvoiceStatusCode:
+                                  //     getInvoiceStatusForPrint,
                                 ),
                               );
                             },
@@ -2922,17 +2926,17 @@ class _InvoiceCardState extends ConsumerState<_InvoiceCard> {
                                     isEditing: isEditingReading,
                                   ),
                                 );
-                              } catch (e, stack) {
-                                debugPrint('[OPEN READING DIALOG ERROR] $e');
-                                debugPrint(
-                                  '[OPEN READING DIALOG STACK] $stack',
-                                );
-
+                              } catch (e) {
                                 if (!context.mounted) return;
+
+                                final errorInfo = parseErrorInfo(e);
 
                                 AppPopupAlert.show(
                                   context,
-                                  message: parseError(e),
+                                  message: errorInfo.userMessage,
+                                  technicalDetails: errorInfo.isSystemError
+                                      ? errorInfo.technicalDetails
+                                      : null,
                                   isError: true,
                                 );
                               }
@@ -2990,6 +2994,14 @@ class _InvoiceCardState extends ConsumerState<_InvoiceCard> {
                                   batchId: batchId,
                                   paymentReference: paymentReference,
                                   amount: amount,
+                                  subscriberName:
+                                      widget.invoice.customerName,
+                                  accountNumber: widget.invoice.accountNo,
+                                  subscriptionType: getLookupValue(
+                                    widget.invoice,
+                                    "CollectionType",
+                                    context,
+                                  ),
                                   onPaymentFinished:
                                       (
                                         bool success,
@@ -3103,6 +3115,10 @@ class _InvoiceCardState extends ConsumerState<_InvoiceCard> {
 
                         if (getInvoiceStatusCode(widget.invoice, context) ==
                                 "ISS" ||
+                            getInvoiceStatusCode(widget.invoice, context) ==
+                                "UNC" ||
+                            getInvoiceStatusCode(widget.invoice, context) ==
+                                "UEX" ||
                             (getInvoiceStatusCode(widget.invoice, context) ==
                                     "RDY" &&
                                 widget.invoice.totalAmount > 0)

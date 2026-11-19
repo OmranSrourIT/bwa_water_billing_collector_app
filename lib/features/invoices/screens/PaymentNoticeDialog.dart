@@ -621,12 +621,19 @@ class _PaymentNoticeDialogState extends ConsumerState<PaymentNoticeDialog> {
                     );
                   }
                 } catch (e) {
-                  final message = parseError(e);
+                  if (!mounted) return;
+
+                  final errorInfo = parseErrorInfo(e);
 
                   WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+
                     AppPopupAlert.show(
                       context,
-                      message: message,
+                      message: errorInfo.userMessage,
+                      technicalDetails: errorInfo.isSystemError
+                          ? errorInfo.technicalDetails
+                          : null,
                       isError: true,
                     );
                   });

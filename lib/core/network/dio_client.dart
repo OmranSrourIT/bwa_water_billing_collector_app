@@ -9,9 +9,7 @@ class DioClient {
   final Dio dio;
   final TokenStorage tokenStorage;
   final Ref ref;
-
-  bool _sessionExpiredHandled = false;
-
+ 
   DioClient._({
     required this.dio,
     required this.tokenStorage,
@@ -60,8 +58,7 @@ class DioClient {
           final tokenAfter = await tokenStorage.getToken();
 
           if (tokenBefore != tokenAfter) {
-            print('[CANCEL OLD REQUEST] token changed before request was sent');
-
+            
             return handler.reject(
               DioException(
                 requestOptions: options,
@@ -75,10 +72,7 @@ class DioClient {
           options.extra['requestToken'] = tokenAfter;
           options.headers['Authorization'] = 'Bearer $tokenAfter';
 
-          print(
-            '[REQUEST] ${options.method} ${options.uri} '
-            'tokenHash=${tokenAfter.hashCode}',
-          );
+         
 
           handler.next(options);
         },
@@ -125,9 +119,7 @@ class DioClient {
     dio.interceptors.add(LogInterceptor(requestBody: true, responseBody: true));
   }
 
-  void resetSessionGuard() {
-    _sessionExpiredHandled = false;
-  }
+  
 
  
 }

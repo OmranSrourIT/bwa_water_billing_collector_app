@@ -17,6 +17,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
@@ -55,6 +56,39 @@ class _ReadingDialogState extends ConsumerState<ReadingDialog> {
   bool oldReadingLoadingStarted = false;
 
   final FocusNode currentReadingFocusNode = FocusNode();
+
+Future<File> compressImage(File originalFile) async {
+  final Uint8List? compressedBytes =
+      await FlutterImageCompress.compressWithFile(
+    originalFile.path,
+
+    // أقصى أبعاد للصورة
+    minWidth: 1600,
+    minHeight: 1600,
+
+    // جودة مناسبة وواضحة
+    quality: 78,
+
+    // تحويلها إلى JPG لتقليل الحجم
+    format: CompressFormat.jpeg,
+
+    // تدوير الصورة حسب اتجاه الكاميرا
+    autoCorrectionAngle: true,
+  );
+
+  if (compressedBytes == null || compressedBytes.isEmpty) {
+    return originalFile;
+  }
+
+  final compressedFile = File(
+    '${Directory.systemTemp.path}/compressed_reading_${DateTime.now().millisecondsSinceEpoch}.jpg',
+  );
+
+  await compressedFile.writeAsBytes(compressedBytes);
+
+  return compressedFile;
+}
+
 
   Future<void> loadOldReadingData(InvoiceInformationModel invoice) async {
     if (!widget.isEditing || oldReadingLoaded) return;
@@ -112,45 +146,65 @@ class _ReadingDialogState extends ConsumerState<ReadingDialog> {
   }
 
   Future<void> pickImage() async {
-    try {
-      final picker = ImagePicker();
+  try {
+    final picker = ImagePicker();
 
-      final image = await picker.pickImage(
-        source: ImageSource.camera,
-        imageQuality: 80,
-      );
+    final image = await picker.pickImage(
+      source: ImageSource.camera,
 
-      if (image != null) {
-        final file = File(image.path);
+      // تقليل الأبعاد من البداية
+      maxWidth: 1600,
+      maxHeight: 1600,
 
-        final bytes = await File(file.path).readAsBytes();
+      // جودة أولية جيدة
+      imageQuality: 85,
+    );
 
-        setState(() {
-          imageFile = file;
-          base64Image = base64Encode(bytes);
-          oldImageUrl = null;
-        });
-      }
-    } catch (e) {
-      final message = parseError(e);
-      AppPopupAlert.show(context, message: message, isError: true);
-    }
+    if (image == null) return;
+
+    final originalFile = File(image.path);
+
+    // ضغط إضافي ومضمون
+    final compressedFile = await compressImage(originalFile);
+
+    final compressedBytes = await compressedFile.readAsBytes();
+
+    debugPrint(
+      'Original size: '
+      '${(await originalFile.length() / 1024).toStringAsFixed(1)} KB',
+    );
+
+    debugPrint(
+      'Compressed size: '
+      '${(compressedBytes.length / 1024).toStringAsFixed(1)} KB',
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      imageFile = compressedFile;
+
+      // تخزين الصورة المضغوطة فقط
+      base64Image = base64Encode(compressedBytes);
+
+      oldImageUrl = null;
+    });
+  } catch (e) {
+    if (!mounted) return;
+
+    final errorInfo = parseErrorInfo(e);
+
+    AppPopupAlert.show(
+      context,
+      message: errorInfo.userMessage,
+      technicalDetails: errorInfo.isSystemError
+          ? errorInfo.technicalDetails
+          : null,
+      isError: true,
+    );
   }
+}
 
-  // Future<void> pickDate() async {
-  //   final selected = await showDatePicker(
-  //     context: context,
-  //     initialDate: readingDate,
-  //     firstDate: DateTime(2020),
-  //     lastDate: DateTime(2100),
-  //   );
-
-  //   if (selected != null) {
-  //     setState(() {
-  //       readingDate = selected;
-  //     });
-  //   }
-  // }
 
   Future<void> saveReading(InvoiceInformationModel invoice) async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -339,51 +393,74 @@ class _ReadingDialogState extends ConsumerState<ReadingDialog> {
 
         ref.invalidate(invoiceDetailProvider(widget.invoiceNumber.toString()));
       } catch (e) {
-        final errorMessage = "حدث خطأ أثناء تحديث حالة الفاتورة";
+        if (!context.mounted) return;
 
-        if (context.mounted) {
-          AppPopupAlert.show(context, message: errorMessage, isError: true);
-        }
+        final errorInfo = parseErrorInfo(e);
+
+        AppPopupAlert.show(
+          context,
+          message: errorInfo.userMessage,
+          technicalDetails: errorInfo.isSystemError
+              ? errorInfo.technicalDetails
+              : null,
+          isError: true,
+        );
       }
     } catch (e) {
-      String message = "حدث خطأ أثناء حفظ القراءة";
+      String? backendArabicMessage;
 
       if (e is DioException) {
         final data = e.response?.data;
 
         try {
-          if (data is String) {
-            final decoded = jsonDecode(data);
+          dynamic decodedData = data;
 
-            if (decoded is List && decoded.isNotEmpty) {
-              final firstError = decoded.first;
+          if (data is String && data.trim().isNotEmpty) {
+            decodedData = jsonDecode(data);
+          }
 
-              if (firstError is Map<String, dynamic>) {
-                message =
-                    firstError['AR_message']?.toString() ??
-                    firstError['EN_message']?.toString() ??
-                    message;
-              }
-            }
-          } else if (data is List && data.isNotEmpty) {
-            final firstError = data.first;
+          if (decodedData is List && decodedData.isNotEmpty) {
+            final firstError = decodedData.first;
 
-            if (firstError is Map<String, dynamic>) {
-              message =
+            if (firstError is Map) {
+              backendArabicMessage =
                   firstError['AR_message']?.toString() ??
-                  firstError['EN_message']?.toString() ??
-                  message;
+                  firstError['ar_message']?.toString();
             }
+          } else if (decodedData is Map) {
+            backendArabicMessage =
+                decodedData['AR_message']?.toString() ??
+                decodedData['ar_message']?.toString() ??
+                decodedData['message']?.toString();
           }
         } catch (_) {
-          // إذا فشل parsing، نستخدم الرسالة الافتراضية
+          // إذا لم تكن استجابة الـ API قابلة للتحليل،
+          // نستخدم معالجة الخطأ العامة.
         }
-      } else {
-        message = parseError(e);
       }
 
-      if (context.mounted) {
-        AppPopupAlert.show(context, message: message, isError: true);
+      if (!context.mounted) return;
+
+      if (backendArabicMessage != null &&
+          backendArabicMessage.trim().isNotEmpty) {
+        // رسالة business/validation من الـ API تبقى كما هي
+        AppPopupAlert.show(
+          context,
+          message: backendArabicMessage,
+          isError: true,
+        );
+      } else {
+        // خطأ اتصال أو نظام
+        final errorInfo = parseErrorInfo(e);
+
+        AppPopupAlert.show(
+          context,
+          message: errorInfo.userMessage,
+          technicalDetails: errorInfo.isSystemError
+              ? errorInfo.technicalDetails
+              : null,
+          isError: true,
+        );
       }
     }
   }
@@ -424,10 +501,25 @@ class _ReadingDialogState extends ConsumerState<ReadingDialog> {
         debugPrint('[READING DETAIL ERROR] $error');
         debugPrint('[READING DETAIL STACK] $stack');
 
-        return Dialog(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(parseError(error), textAlign: TextAlign.center),
+        final errorInfo = parseErrorInfo(error);
+
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+
+          AppPopupAlert.show(
+            context,
+            message: errorInfo.userMessage,
+            technicalDetails: errorInfo.isSystemError
+                ? errorInfo.technicalDetails
+                : null,
+            isError: true,
+          );
+        });
+
+        return const Dialog(
+          child: SizedBox(
+            height: 120,
+            child: Center(child: CircularProgressIndicator()),
           ),
         );
       },
