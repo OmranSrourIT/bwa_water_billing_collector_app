@@ -1,6 +1,6 @@
 class ApiConstants {
-  static const String baseUrl = "https://bwa.asimti.iq/rest";
-  static const String baseUrlQR = "https://bwa.asimti.iq";
+  static const String baseUrl = "https://stgbwa.asimti.iq/rest";
+  static const String baseUrlQR = "https://stgbwa.asimti.iq";
 
 
    // URL Api
